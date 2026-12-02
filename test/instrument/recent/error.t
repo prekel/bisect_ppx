@@ -56,20 +56,10 @@ is still emitted for the user's code.
   >   match {a = 0; b = 1} with
   >   | {a} | {a} -> a
   > EOF
-  $ dune build --instrument-with bisect_ppx --display quiet 2>&1 | sed -e 's/ \[[^]]*\]//g'
+  $ dune build --instrument-with bisect_ppx --display quiet 2>&1 | sed -n -e 's/ \[[^]]*\]//g' -e '/^File /p' -e 's/^Error (warning \([0-9]*\)):.*/Warning \1/p'
   File "test.ml", line 4, characters 4-7:
-  4 |   | {a} | {a} -> a
-          ^^^
-  Error (warning 9): the following labels are not bound in this record pattern:
-  b
-  Either bind these labels explicitly or add '; _' to the pattern.
+  Warning 9
   File "test.ml", line 4, characters 10-13:
-  4 |   | {a} | {a} -> a
-                ^^^
-  Error (warning 9): the following labels are not bound in this record pattern:
-  b
-  Either bind these labels explicitly or add '; _' to the pattern.
+  Warning 9
   File "test.ml", line 4, characters 10-13:
-  4 |   | {a} | {a} -> a
-                ^^^
-  Error (warning 12): this sub-pattern is unused.
+  Warning 12

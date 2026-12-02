@@ -1,1 +1,5 @@
 (dirs (:standard \ js))
+
+(cram
+ (applies_to :whole_subtree)
+ (deps (package bisect_ppx)))

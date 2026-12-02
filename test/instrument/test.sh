@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -o pipefail
 
 echo "(lang dune 2.7)" > dune-project
 

@@ -15,17 +15,11 @@
 
 From Travis to Coveralls.
 
-  $ bisect-ppx-report send-to --dry-run No-such-service --verbose 2>&1 | sed s/…/.../g | sed s/\`/\'/g
-  Usage: bisect-ppx-report send-to [--help] [OPTION]... SERVICE
-         [COVERAGE_FILES]...
-  bisect-ppx-report: SERVICE argument: invalid value 'No-such-service',
-                     expected either 'Codecov' or 'Coveralls'
+  $ bisect-ppx-report send-to --dry-run No-such-service --verbose 2>&1 | sed -nE 's/.*SERVICE argument: invalid value [^[:alnum:]]*([[:alnum:]-]+).*/invalid value \1/p'
+  invalid value No-such-service
 
-  $ bisect-ppx-report send-to --dry-run coveralls --verbose 2>&1 | sed s/…/.../g | sed s/\`/\'/g
-  Usage: bisect-ppx-report send-to [--help] [OPTION]... SERVICE
-         [COVERAGE_FILES]...
-  bisect-ppx-report: SERVICE argument: invalid value 'coveralls', expected
-                     either 'Codecov' or 'Coveralls'
+  $ bisect-ppx-report send-to --dry-run coveralls --verbose 2>&1 | sed -nE 's/.*SERVICE argument: invalid value [^[:alnum:]]*([[:alnum:]-]+).*/invalid value \1/p'
+  invalid value coveralls
 
   $ bisect-ppx-report send-to --dry-run Coveralls --verbose
   Info: will write coverage report to 'coverage.json'

@@ -2,9 +2,12 @@ In logical AND, control might not reach the second argument, so it is
 instrumented.
 
   $ bash ../test.sh <<'EOF'
+  > let ( & ) = ( && )
   > let _ = true && false
   > let _ = (true & false) [@ocaml.warning "-3"]
   > EOF
+  let ( & ) = ( && )
+  
   let _ =
     true
     &&
@@ -22,10 +25,13 @@ instrumented.
 Recursive instrumentation of subexpressions.
 
   $ bash ../test.sh <<'EOF'
+  > let ( & ) = ( && )
   > let _ = (bool_of_string "true") && (bool_of_string "false")
   > let _ =
   >   ((bool_of_string "true") & (bool_of_string "false")) [@ocaml.warning "-3"]
   > EOF
+  let ( & ) = ( && )
+  
   let _ =
     ___bisect_post_visit___ 0 (bool_of_string "true")
     &&

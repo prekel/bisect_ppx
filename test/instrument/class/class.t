@@ -22,9 +22,7 @@ Parameters are preserved.
   > end
   > EOF
   class foo_1 () = object end
-  
   class foo_2 ~l:_ = object end
-  
   class foo_3 ?l:_ () = object end
 
 
@@ -59,6 +57,6 @@ Nested expressions and initializers instrumented.
     let () = ___bisect_post_visit___ 0 (print_endline "bar") in
     object
       initializer
-      ___bisect_visit___ 2;
-      ___bisect_post_visit___ 1 (print_endline "baz")
+        ___bisect_visit___ 2;
+        ___bisect_post_visit___ 1 (print_endline "baz")
     end

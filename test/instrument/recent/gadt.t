@@ -15,16 +15,15 @@ GADT. See https://github.com/aantron/bisect_ppx/issues/325.
     | ___bisect_matched_value___ -> (
         match ___bisect_matched_value___ with
         | A | B ->
-            (match[@ocaml.warning "-4-8-9-11-26-27-28-33"]
-               ___bisect_matched_value___
-             with
+            ((match ___bisect_matched_value___ with
             | A ->
                 ___bisect_visit___ 0;
                 ()
             | B ->
                 ___bisect_visit___ 1;
                 ()
-            | _ -> ());
+            | _ -> ())
+            [@ocaml.warning "-4-8-9-11-26-27-28-33"]);
             ())
 
 
@@ -37,18 +36,17 @@ With function.
   > EOF
   type _ t = A : unit t | B : bool t
   
-  let f : type a. a t -> unit =
-   fun ___bisect_matched_value___ ->
-    match ___bisect_matched_value___ with
-    | A | B ->
-        (match[@ocaml.warning "-4-8-9-11-26-27-28-33"]
-           ___bisect_matched_value___
-         with
-        | A ->
-            ___bisect_visit___ 0;
-            ()
-        | B ->
-            ___bisect_visit___ 1;
-            ()
-        | _ -> ());
-        ()
+  let f : type a. a t -> unit = function
+    | ___bisect_matched_value___ -> (
+        match ___bisect_matched_value___ with
+        | A | B ->
+            ((match ___bisect_matched_value___ with
+            | A ->
+                ___bisect_visit___ 0;
+                ()
+            | B ->
+                ___bisect_visit___ 1;
+                ()
+            | _ -> ())
+            [@ocaml.warning "-4-8-9-11-26-27-28-33"]);
+            ())

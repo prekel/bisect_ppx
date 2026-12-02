@@ -47,16 +47,6 @@ module Cf = Ppxlib.Ast_helper.Cf
 
 
 
-(* Can be removed once Bisect_ppx requires OCaml >= 4.08. *)
-module Option =
-struct
-  let map f = function
-    | Some v -> Some (f v)
-    | None -> None
-end
-
-
-
 module Coverage_attributes :
 sig
   val recognize : Parsetree.attribute -> [ `None | `On | `Off | `Exclude_file ]
@@ -742,13 +732,11 @@ struct
     | Ppat_or (p1, p2) ->
       has_polymorphic_variant p1 || has_polymorphic_variant p2
 
-  let rec make_function loc body = function
-    | [] ->
-      Exp.fun_
-        ~loc Ppxlib.Nolabel None [%pat? ()] body
-    | x::rest ->
-      Exp.fun_
-        ~loc Ppxlib.Nolabel None (Pat.var ~loc x) (make_function loc body rest)
+  let make_function loc body variables =
+    let open Ast_builder.Default in
+    let patterns = List.map (Pat.var ~loc) variables @ [[%pat? ()]] in
+    let params = List.map (pparam_val ~loc Ppxlib.Nolabel None) patterns in
+    pexp_function ~loc params None (Pfunction_body body)
 
   let instrument_cases
       points ?(use_aliases = false) (cases : Parsetree.case list) =
@@ -1314,38 +1302,19 @@ class instrumenter =
             instrument_expr ~use_loc_of:e ~post:true (Exp.assert_ e_new)
 
           (* Expressions that have subexpressions that might not get visited. *)
-          | Pexp_function cases ->
-            traverse_cases ~is_in_tail_position:true cases
-            >>| fun cases_new ->
-            let cases, _, _, need_binding = instrument_cases cases_new in
-            if need_binding then
-              Exp.fun_ ~loc ~attrs
-                Ppxlib.Nolabel None ([%pat? ___bisect_matched_value___])
-                (Exp.match_ ~loc
-                  ([%expr ___bisect_matched_value___]) cases)
-            else
-              Exp.function_ ~loc ~attrs cases
-
-          | Pexp_fun (label, default_value, p, e) ->
-            begin match default_value with
-            | None ->
-              return None
-            | Some e ->
-              traverse ~is_in_tail_position:false e
-              >>| fun e ->
-              Some (instrument_expr e)
-            end
-            >>= fun default_value ->
-            traverse ~is_in_tail_position:true e
-            >>| fun e ->
-            let e =
-              match e.pexp_desc with
-              | Pexp_function _ | Pexp_fun _ -> e
-              | Pexp_constraint (e', t) ->
-                {e with pexp_desc = Pexp_constraint (instrument_expr e', t)}
-              | _ -> instrument_expr e
+          | Pexp_function (params, constraint_, body) ->
+            let has_value_param =
+              List.exists (fun param ->
+                match param.Parsetree.pparam_desc with
+                | Pparam_val _ -> true
+                | Pparam_newtype _ -> false) params
             in
-            Exp.fun_ ~loc ~attrs label default_value p e
+            List.map traverse_function_param params
+            |> collect_errors
+            >>= fun params ->
+            traverse_function_body ~is_in_tail_position ~has_value_param body
+            >>| fun body ->
+            {e with pexp_desc = Pexp_function (params, constraint_, body)}
 
           | Pexp_match (e, cases) ->
             traverse_cases ~is_in_tail_position cases
@@ -1418,7 +1387,7 @@ class instrumenter =
           | Pexp_lazy e ->
             let rec is_trivial_syntactic_value e =
               match e.Parsetree.pexp_desc with
-              | Pexp_function _ | Pexp_fun _ | Pexp_poly _ | Pexp_ident _
+              | Pexp_function _ | Pexp_poly _ | Pexp_ident _
               | Pexp_constant _ | Pexp_construct (_, None) ->
                 true
               | Pexp_constraint (e, _) | Pexp_coerce (e, _, _) ->
@@ -1446,7 +1415,7 @@ class instrumenter =
             >>| fun e ->
             let e =
               match e.pexp_desc with
-              | Pexp_function _ | Pexp_fun _ -> e
+              | Pexp_function _ -> e
               | _ -> instrument_expr e
             in
             Exp.poly ~loc ~attrs e t
@@ -1635,6 +1604,50 @@ class instrumenter =
           | Pexp_extension _ | Pexp_unreachable ->
             return e
         end
+
+      and traverse_function_param param =
+        match param.Parsetree.pparam_desc with
+        | Pparam_val (label, Some default, pattern) ->
+          traverse ~is_in_tail_position:false default
+          >>| fun default ->
+          {param with pparam_desc =
+            Pparam_val (label, Some (instrument_expr default), pattern)}
+        | Pparam_val (_, None, _) | Pparam_newtype _ -> return param
+
+      and traverse_function_body ~is_in_tail_position ~has_value_param
+          (body : Parsetree.function_body) =
+        match body with
+        | Pfunction_body e ->
+          traverse ~is_in_tail_position:(has_value_param || is_in_tail_position) e
+          >>| fun e ->
+          let e =
+            if not has_value_param then e
+            else match e.pexp_desc with
+            | Pexp_function _ -> e
+            | Pexp_constraint (inner, t) ->
+              {e with pexp_desc = Pexp_constraint (instrument_expr inner, t)}
+            | Pexp_coerce (inner, source, target) ->
+              {e with pexp_desc =
+                Pexp_coerce (instrument_expr inner, source, target)}
+            | _ -> instrument_expr e
+          in
+          Parsetree.Pfunction_body e
+        | Pfunction_cases (_, _, attrs)
+          when Coverage_attributes.has_off_attribute attrs ->
+          return body
+        | Pfunction_cases (cases, loc, attrs) ->
+          traverse_cases ~is_in_tail_position:true cases
+          >>| fun cases ->
+          let cases, _, _, need_binding = instrument_cases cases in
+          let cases =
+            if need_binding then
+              [Exp.case
+                [%pat? ___bisect_matched_value___]
+                (Exp.match_ ~loc [%expr ___bisect_matched_value___] cases)]
+            else
+              cases
+          in
+          Parsetree.Pfunction_cases (cases, loc, attrs)
 
       and traverse_cases ~is_in_tail_position cases =
         cases
